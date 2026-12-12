@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Beden & FitGöz AI - Akıllı Beden ve Postür Asistanı (TÜBİTAK 2204-B)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+
+    <!-- MediaPipe Pose ve Kamera Kütüphaneleri -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+</head>
+<body>
+    <div class="app-shell">
+        <!-- Üst Sayfa Geçiş Çubuğu -->
+        <nav class="top-nav" role="tablist" aria-label="Ana Sayfa Sekmeleri">
+            <div class="top-nav-brand">
+                <span class="brand-badge">TÜBİTAK 2204-B</span>
+                <strong>Beden &amp; FitGöz AI</strong>
+                <span class="carbon-pill" id="top-carbon-pill" title="Doğru beden seçimiyle önlenen tahmini kargo ve iade karbon salınımı">
+                    🌿 <strong id="top-carbon-val">0.00</strong> kg CO₂ Önledi
+                </span>
+            </div>
+            <div class="top-nav-tabs">
+                <button type="button" class="top-nav-btn active" id="nav-camera-page" data-page="camera" role="tab" aria-selected="true">
+                    <span>📷</span> Kamera / Fotoğraf Analizi
+                </button>
+                <button type="button" class="top-nav-btn" id="nav-predict-page" data-page="predict" role="tab" aria-selected="false">
+                    <span>🧠</span> Boy-Kilo Tahmin &amp; Model Eğitimi
+                </button>
+                <button type="button" class="top-nav-btn" id="nav-carbon-page" data-page="carbon" role="tab" aria-selected="false">
+                    <span>🌿</span> Karbon Ayak İzi
+                </button>
+            </div>
+        </nav>
+
+        <!-- SAYFA 1: KAMERA & FOTOĞRAF ANALİZİ -->
+        <div class="app-layout" id="page-camera">
+            <!-- Sol Kontrol ve Bilgi Paneli -->
+            <aside class="sidebar">
+                <div class="brand">
+                    <div class="brand-top">
+                        <span class="version-pill">v2.0 AI</span>
+                        <span class="subtitle-inline">Canlı Görüntü &amp; Postür</span>
+                    </div>
+                </div>
+
+            <!-- 2'li Mod Seçici -->
+            <div class="mode-tabs" role="tablist">
+                <button class="mode-btn active" id="tab-measure" data-mode="measure" role="tab" aria-selected="true">
+                    <span>👗</span> Beden
+                </button>
+                <button class="mode-btn" id="tab-posture" data-mode="posture" role="tab" aria-selected="false">
+                    <span>🧍</span> Postür
+                </button>
+            </div>
+
+            <!-- Kullanıcı Parametreleri Formu -->
+            <div class="card settings-card">
+                <h3><span class="icon">⚙️</span> Biyometrik Parametreler</h3>
+
+                <div class="form-row-2">
+                    <div class="form-group">
+                        <label for="user-height">Boy (cm):</label>
+                        <div class="input-with-unit">
+                            <input type="number" id="user-height" value="175" min="100" max="230">
+                            <span class="unit">cm</span>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="user-weight">Kilo (kg):</label>
+                        <div class="input-with-unit">
+                            <input type="number" id="user-weight" value="68" min="25" max="220">
+                            <span class="unit">kg</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="user-gender">Cinsiyet:</label>
+                    <select id="user-gender">
+                        <option value="erkek">Erkek</option>
+                        <option value="kadin">Kadın</option>
+                    </select>
+                </div>
+
+                <!-- Beden Ölçüm Ayarları (Sadece Beden Modunda Görünür) -->
+                <div id="measure-controls" class="mode-controls">
+                    <button id="capture-measure-btn" class="btn btn-accent" disabled>
+                        <span>⏱️</span> <span id="capture-btn-text">3sn Geri Sayımla Ölçümü Sabitle</span>
+                    </button>
+                </div>
+
+                <!-- Postür Ayarları (Sadece Postür Modunda Görünür) -->
+                <div id="posture-controls" class="mode-controls hidden">
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="posture-context">Kullanım Senaryosu:</label>
+                            <select id="posture-context">
+                                <option value="standing" selected>Ayakta Duruş</option>
+                                <option value="sitting">Masa Başı / Oturma</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="posture-alert">Eğiklik Uyarısı:</label>
+                            <select id="posture-alert">
+                                <option value="on" selected>Sesli Uyarı Açık</option>
+                                <option value="off">Sadece Görsel</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Kamera Seçimi & Ayna -->
+                <div class="camera-options-row">
+                    <select id="camera-select" title="Kamera Cihazı Seç">
+                        <option value="">Varsayılan Kamera</option>
+                    </select>
+                    <button type="button" id="mirror-btn" class="btn-icon-only active" title="Ayna Modu (Açık)">🪞</button>
+                </div>
+
+                <div class="action-buttons">
+                    <button id="toggle-camera-btn" class="btn btn-primary">
+                        <span id="btn-icon">📷</span> <span id="btn-text">Kamerayı Başlat</span>
+                    </button>
+                    <label class="btn btn-outline upload-btn" for="photo-upload" title="Kameranız yoksa tam boy fotoğraf yükleyerek test edin">
+                        <span>🖼️</span> Fotoğraftan Analiz Et
+                    </label>
+                    <input type="file" id="photo-upload" accept="image/*" hidden>
+                </div>
+            </div>
+
+            <!-- Kamera ve Gizlilik Bilgilendirmesi (Kompakt) -->
+            <div class="card info-card compact-info">
+                <div class="info-row">
+                    <span>📱 <strong>Telefon / Fotoğraf:</strong> Iriun Webcam, DroidCam veya görsel yükleme.</span>
+                </div>
+                <div class="privacy-header">
+                    <span class="shield">🛡️</span>
+                    <strong>KVKK &amp; Yerel AI:</strong>
+                    <span class="privacy-inline">Görüntüler sunucuya gitmez, %100 tarayıcıda işlenir.</span>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Sağ Ana İçerik: Kamera Görüntüsü ve Analiz Sonuçları -->
+        <main class="main-content">
+            <!-- Üst Durum Çubuğu -->
+            <header class="status-bar">
+                <div class="status-indicator">
+                    <span class="dot" id="status-dot"></span>
+                    <span id="status-text">Kamera bekleniyor... Başlat düğmesine tıklayın veya fotoğraf yükleyin.</span>
+                </div>
+                <div class="status-right">
+                    <span class="calib-pill" id="calib-badge">Kalibrasyon: Bekleniyor</span>
+                    <div class="fps-counter" id="fps-counter">FPS: 0</div>
+                </div>
+            </header>
+
+            <!-- Video Görüntüleme ve İskelet Çizim Alanı -->
+            <div class="camera-stage" id="camera-stage">
+                <video id="webcam" playsinline></video>
+                <canvas id="output-canvas" width="640" height="480"></canvas>
+
+                <!-- Başlangıç Boş Ekranı -->
+                <div class="empty-stage" id="empty-stage">
+                    <div class="empty-icon">🤖</div>
+                    <h3>Yapay Zeka Görüş Alanı Hazır</h3>
+                    <p>Beden ölçümü veya postür puanlama için kamerayı başlatın ya da örnek bir fotoğraf yükleyin.</p>
+                </div>
+
+                <!-- 3 Saniye Geri Sayım Overlay -->
+                <div class="countdown-overlay hidden" id="countdown-overlay">
+                    <div class="countdown-number" id="countdown-number">3</div>
+                    <div class="countdown-hint">Sabit durun, ölçüm alınıyor...</div>
+                </div>
+
+                <!-- Canlı Postür HUD (Postür Modu) -->
+                <div class="posture-hud hidden" id="posture-hud">
+                    <div class="hud-item posture-score-pill">
+                        <span class="hud-label">Postür Skoru</span>
+                        <span class="hud-val" id="hud-posture-score">--</span>
+                    </div>
+                    <div class="hud-item">
+                        <span class="hud-label">Omuz Eğikliği</span>
+                        <span class="hud-val" id="hud-shoulder-tilt">--°</span>
+                    </div>
+                </div>
+
+                <!-- Kılavuz Çerçeve / Hizalama Maskesi (Beden Modu) -->
+                <div class="guidance-overlay" id="guidance-overlay">
+                    <div class="alignment-box">
+                        <div class="head-zone">Kafa Hizası</div>
+                        <div class="shoulder-line"></div>
+                        <div class="feet-zone">Ayak Hizası (Tam boy önerilir)</div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <!-- Sağ Analiz ve Sonuç Paneli -->
+        <aside class="results-panel">
+            <!-- 1. Beden Karar Kartı -->
+                <div class="card result-card" id="card-size-decision">
+                    <div class="result-header">
+                        <span class="badge">Beden Asistanı</span>
+                        <div class="header-row">
+                            <h4>Önerilen Kıyafet Bedenleri</h4>
+                            <span class="lock-pill hidden" id="measurement-locked-badge">🔒 Sabitlendi</span>
+                        </div>
+                    </div>
+
+                    <div class="size-split">
+                        <div class="size-display">
+                            <span class="size-category">Üst Giyim</span>
+                            <span class="size-letter" id="recommended-size">--</span>
+                            <span class="size-fit" id="fit-type">Ölçüm bekleniyor</span>
+                        </div>
+                        <div class="size-divider"></div>
+                        <div class="size-display secondary">
+                            <span class="size-category">Alt / Pantolon</span>
+                            <span class="size-letter alt-size" id="recommended-bottom-size">--</span>
+                            <span class="size-fit" id="bottom-fit-type">Bel tahmini bekleniyor</span>
+                        </div>
+                    </div>
+
+                    <div class="confidence-bar-container">
+                        <div class="confidence-label">
+                            <span>Ölçüm Güveni (<span id="calib-tier-text">Bekleniyor</span>):</span>
+                            <span id="confidence-pct">%0</span>
+                        </div>
+                        <div class="progress-track">
+                            <div class="progress-fill" id="confidence-bar" style="width: 0%;"></div>
+                        </div>
+                    </div>
+
+                    <div class="shopping-filter-box">
+                        <div class="shopping-filter-header">
+                            <span>🛍️ Google Alışveriş Beden Filtresi</span>
+                        </div>
+                        <div class="shopping-filter-grid">
+                            <select id="shopping-category" title="Tekstil Ürünü Seçin">
+                                <optgroup label="Üst Giyim">
+                                    <option value="tişört" data-size-type="top">Tişört</option>
+                                    <option value="gömlek" data-size-type="top">Gömlek</option>
+                                    <option value="sweatshirt" data-size-type="top">Sweatshirt / Hoodie</option>
+                                    <option value="kazak" data-size-type="top">Kazak / Triko</option>
+                                    <option value="ceket" data-size-type="top">Ceket / Blazer</option>
+                                    <option value="mont" data-size-type="top">Mont / Kaban</option>
+                                    <option value="hırka" data-size-type="top">Hırka / Polar</option>
+                                    <option value="bluz" data-size-type="top">Bluz / Tunik</option>
+                                </optgroup>
+                                <optgroup label="Alt Giyim">
+                                    <option value="kot pantolon" data-size-type="bottom-inch">Kot / Jean Pantolon</option>
+                                    <option value="pantolon" data-size-type="bottom-inch">Kumaş / Chino Pantolon</option>
+                                    <option value="eşofman altı" data-size-type="bottom-letter">Eşofman Altı</option>
+                                    <option value="şort" data-size-type="bottom-letter">Şort / Kapri</option>
+                                    <option value="etek" data-size-type="bottom-letter">Etek</option>
+                                </optgroup>
+                                <optgroup label="Takım &amp; Spor">
+                                    <option value="eşofman takımı" data-size-type="top">Eşofman Takımı</option>
+                                    <option value="elbise" data-size-type="top">Elbise</option>
+                                    <option value="takım elbise" data-size-type="top">Takım Elbise</option>
+                                    <option value="pijama takımı" data-size-type="top">Pijama Takımı</option>
+                                    <option value="spor tişört" data-size-type="top">Spor / Fitness Giyim</option>
+                                </optgroup>
+                            </select>
+                            <select id="shopping-fit" title="Kalıp Tercihi">
+                                <option value="">Kalıp (Ölçüme Göre)</option>
+                                <option value="slim fit">Slim Fit (Dar)</option>
+                                <option value="regular fit">Regular Fit (Standart)</option>
+                                <option value="oversize">Oversize (Bol)</option>
+                            </select>
+                            <select id="shopping-fabric" title="Kumaş / Materyal">
+                                <option value="">Kumaş (Tümü)</option>
+                                <option value="%100 pamuk">%100 Pamuk</option>
+                                <option value="organik pamuk">Organik Pamuk</option>
+                                <option value="keten">Keten</option>
+                                <option value="yün">Yün / Kaşmir</option>
+                                <option value="denim">Denim / Kot</option>
+                                <option value="viskon">Viskon</option>
+                                <option value="polyester">Polyester / Teknik</option>
+                                <option value="polar">Polar / Şardonlu</option>
+                                <option value="saten">Saten / İpek</option>
+                                <option value="likralı">Likralı / Esnek</option>
+                            </select>
+                            <select id="shopping-color" title="Renk Seçimi">
+                                <option value="">Renk (Tümü)</option>
+                                <option value="siyah">Siyah</option>
+                                <option value="beyaz">Beyaz</option>
+                                <option value="lacivert">Lacivert</option>
+                                <option value="gri">Gri / Antrasit</option>
+                                <option value="bej">Bej / Krem</option>
+                                <option value="kahverengi">Kahverengi / Taba</option>
+                                <option value="mavi">Mavi</option>
+                                <option value="yeşil">Yeşil / Haki</option>
+                                <option value="kırmızı">Kırmızı / Bordo</option>
+                                <option value="pembe">Pembe / Lila</option>
+                                <option value="sarı">Sarı / Hardal</option>
+                            </select>
+                            <select id="shopping-style" title="Kullanım / Sezon">
+                                <option value="">Sezon / Tarz (Tümü)</option>
+                                <option value="yazlık">Yazlık / İnce</option>
+                                <option value="kışlık">Kışlık / Kalın</option>
+                                <option value="mevsimlik">Mevsimlik</option>
+                                <option value="günlük">Günlük / Casual</option>
+                                <option value="klasik">Klasik / Ofis</option>
+                                <option value="spor">Spor / Antrenman</option>
+                                <option value="su geçirmez">Su Geçirmez</option>
+                                <option value="nefes alan">Nefes Alan / Terletmez</option>
+                            </select>
+                            <select id="shopping-pattern" title="Desen">
+                                <option value="">Desen (Tümü)</option>
+                                <option value="düz">Düz / Sade</option>
+                                <option value="çizgili">Çizgili</option>
+                                <option value="ekose">Ekose / Kareli</option>
+                                <option value="baskılı">Baskılı / Desenli</option>
+                            </select>
+                        </div>
+                        <input type="text" id="shopping-keyword" class="shopping-keyword-input" placeholder="Ek özellik (ör: bisiklet yaka, fermuarlı, marka...)">
+                    </div>
+
+                    <div class="card-actions-row two-col">
+                        <button class="btn btn-sm btn-outline" id="export-report-btn" disabled>
+                            📋 Raporu Kopyala
+                        </button>
+                        <button class="btn btn-sm btn-shopping" id="google-shopping-btn" disabled>
+                            🛒 Google Alışveriş'te Ara
+                        </button>
+                    </div>
+
+                    <div class="camera-train-box" title="Kamera ölçümünden sonra gerçek bedeninizi seçip modeli eğitin">
+                        <span class="camera-train-label">🧠 Kamerayla Eğit:</span>
+                        <select id="cam-actual-top" title="Gerçek Üst Beden">
+                            <option value="0">XS</option>
+                            <option value="1">S</option>
+                            <option value="2" selected>M</option>
+                            <option value="3">L</option>
+                            <option value="4">XL</option>
+                            <option value="5">XXL</option>
+                        </select>
+                        <select id="cam-actual-bottom" title="Gerçek Pantolon Beden">
+                            <option value="26">W26</option>
+                            <option value="28">W28</option>
+                            <option value="29">W29</option>
+                            <option value="30" selected>W30</option>
+                            <option value="31">W31</option>
+                            <option value="32">W32</option>
+                            <option value="33">W33</option>
+                            <option value="34">W34</option>
+                            <option value="36">W36</option>
+                            <option value="38">W38</option>
+                            <option value="40">W40</option>
+                            <option value="42">W42</option>
+                        </select>
+                        <button type="button" class="btn btn-sm btn-accent" id="camera-train-btn" disabled>
+                            🎓 Eğit
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 2. Postür & Omurga Sağlığı Kartı -->
+                <div class="card posture-card" id="card-posture">
+                    <div class="result-header">
+                        <span class="badge posture-badge">🧍 Biyomekanik Postür</span>
+                        <div class="header-row">
+                            <h4>Duruş &amp; Simetri Analizi</h4>
+                            <span class="posture-score-badge" id="posture-score-pill">Skor: --</span>
+                        </div>
+                    </div>
+                    <ul class="metrics-list">
+                        <li>
+                            <span class="label">Genel Duruş Durumu:</span>
+                            <span class="val" id="metric-posture">--</span>
+                        </li>
+                        <li>
+                            <span class="label">Omuz Dengesi (Tilt):</span>
+                            <span class="val" id="metric-shoulder-tilt">--°</span>
+                        </li>
+                        <li>
+                            <span class="label">Baş / Boyun Hizası:</span>
+                            <span class="val" id="metric-head-align">--</span>
+                        </li>
+                        <li>
+                            <span class="label">Kalça / Pelvis Simetrisi:</span>
+                            <span class="val" id="metric-hip-tilt">--°</span>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- 4. Biyometrik Ölçüm Metrikleri Kartı -->
+                <div class="card metrics-card">
+                    <div class="result-header">
+                        <span class="badge">Antropometri</span>
+                        <h4>Biyometrik Ölçümler (cm)</h4>
+                    </div>
+                    <ul class="metrics-list">
+                        <li>
+                            <span class="label">Omuz Genişliği (Biacromial):</span>
+                            <span class="val" id="metric-shoulder">-- cm</span>
+                        </li>
+                        <li>
+                            <span class="label">Tahmini Göğüs Çevresi:</span>
+                            <span class="val" id="metric-chest">-- cm</span>
+                        </li>
+                        <li>
+                            <span class="label">Tahmini Bel Çevresi:</span>
+                            <span class="val" id="metric-waist">-- cm</span>
+                        </li>
+                        <li>
+                            <span class="label">Kol Uzunluğu / Ölçek:</span>
+                            <span class="val" id="metric-arm-scale">-- cm | -- mm/px</span>
+                        </li>
+                    </ul>
+                </div>
+        </aside>
+        </div>
+
+        <!-- SAYFA 2: BOY-KİLO BEDEN TAHMİNİ & KENDİNİ EĞİTEN MODEL -->
+        <section class="predict-layout hidden" id="page-predict">
+            <!-- Sol Sütun: Girdi & Tahmin Sonucu -->
+            <div class="predict-col">
+                <div class="card predict-input-card">
+                    <div class="result-header">
+                        <span class="badge">Kamerasız Hızlı Tahmin</span>
+                        <h4>Boy &amp; Kilo Bilgileri</h4>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="pred-height">Boy (cm):</label>
+                            <div class="input-with-unit">
+                                <input type="number" id="pred-height" value="175" min="100" max="230">
+                                <span class="unit">cm</span>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="pred-weight">Kilo (kg):</label>
+                            <div class="input-with-unit">
+                                <input type="number" id="pred-weight" value="68" min="25" max="220">
+                                <span class="unit">kg</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="pred-gender">Cinsiyet:</label>
+                        <select id="pred-gender">
+                            <option value="erkek">Erkek</option>
+                            <option value="kadin">Kadın</option>
+                        </select>
+                    </div>
+
+                    <button type="button" id="run-predict-btn" class="btn btn-primary">
+                        <span>✨</span> Bedeni Tahmin Et
+                    </button>
+                </div>
+
+                <div class="card predict-result-card">
+                    <div class="result-header">
+                        <span class="badge">Yapay Zeka Tahmini</span>
+                        <div class="header-row">
+                            <h4>Tahmin Edilen Beden</h4>
+                            <span class="calib-pill" id="pred-model-badge">Temel Model</span>
+                        </div>
+                    </div>
+
+                    <div class="size-split">
+                        <div class="size-display">
+                            <span class="size-category">Üst Giyim</span>
+                            <span class="size-letter" id="pred-top-size">M</span>
+                            <span class="size-fit" id="pred-top-fit">Medium (Standart)</span>
+                        </div>
+                        <div class="size-divider"></div>
+                        <div class="size-display secondary">
+                            <span class="size-category">Alt / Pantolon</span>
+                            <span class="size-letter alt-size" id="pred-bottom-size">W30</span>
+                            <span class="size-fit" id="pred-bottom-fit">Yaklaşık bel uyumu</span>
+                        </div>
+                    </div>
+
+                    <ul class="metrics-list">
+                        <li>
+                            <span class="label">Vücut Kitle İndeksi (VKİ):</span>
+                            <span class="val" id="pred-bmi">22.2</span>
+                        </li>
+                        <li>
+                            <span class="label">Benzer Eğitim Örneği:</span>
+                            <span class="val" id="pred-neighbor-info">0 eşleşme</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Sağ Sütun: Modeli Eğit & Eğitim Geçmişi -->
+            <div class="predict-col">
+                <div class="card train-card">
+                    <div class="result-header">
+                        <span class="badge posture-badge">🧠 Öz-Öğrenme (Self-Training)</span>
+                        <h4>Gerçek Bedenini Gir &amp; Modeli Eğit</h4>
+                    </div>
+                    <p class="train-desc">Tahmin sonrası kendi gerçek giydiğin bedeni seçip kaydettiğinde sistem bu ölçüyü öğrenir ve sonraki tahminlerini buna göre günceller.</p>
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="actual-top-size">Gerçek Üst Bedenin:</label>
+                            <select id="actual-top-size">
+                                <option value="0">XS</option>
+                                <option value="1">S</option>
+                                <option value="2" selected>M</option>
+                                <option value="3">L</option>
+                                <option value="4">XL</option>
+                                <option value="5">XXL</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="actual-bottom-size">Gerçek Pantolon Bedenin:</label>
+                            <select id="actual-bottom-size">
+                                <option value="26">W26</option>
+                                <option value="28">W28</option>
+                                <option value="29">W29</option>
+                                <option value="30" selected>W30</option>
+                                <option value="31">W31</option>
+                                <option value="32">W32</option>
+                                <option value="33">W33</option>
+                                <option value="34">W34</option>
+                                <option value="36">W36</option>
+                                <option value="38">W38</option>
+                                <option value="40">W40</option>
+                                <option value="42">W42</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <button type="button" id="train-model-btn" class="btn btn-accent">
+                        <span>🎓</span> Kaydet ve Modeli Eğit
+                    </button>
+                </div>
+
+                <div class="card train-history-card">
+                    <div class="result-header">
+                        <span class="badge">Eğitim Veri Seti</span>
+                        <div class="header-row">
+                            <h4>Öğrenilen Ölçümler (<span id="train-count">0</span>)</h4>
+                            <button type="button" class="btn-text-link" id="clear-train-btn">Tümünü Sıfırla</button>
+                        </div>
+                    </div>
+
+                    <div class="train-stats-bar">
+                        <span>Model Uyumu: <strong id="train-accuracy">--</strong></span>
+                        <span>Durum: <strong id="train-status-label">Temel Formül</strong></span>
+                    </div>
+
+                    <ul class="train-list" id="train-list">
+                        <li class="train-empty">Henüz eğitim verisi girilmedi. İlk veriyi girerek modeli eğitmeye başlayın.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- SAYFA 3: KARBON AYAK İZİ & SÜRDÜRÜLEBİLİRLİK ETKİSİ -->
+        <section class="carbon-layout hidden" id="page-carbon">
+            <!-- Sol Sütun: Kişisel Etki Özeti & Simülatör -->
+            <div class="predict-col">
+                <div class="card carbon-hero-card">
+                    <div class="result-header">
+                        <span class="badge posture-badge">🌿 E-Ticaret Sürdürülebilirliği</span>
+                        <div class="header-row">
+                            <h4>Önlenen Karbon Ayak İzi</h4>
+                            <button type="button" class="btn-text-link" id="reset-carbon-btn">Sıfırla</button>
+                        </div>
+                    </div>
+
+                    <div class="carbon-kpi-grid">
+                        <div class="carbon-kpi">
+                            <span class="carbon-kpi-val" id="carbon-total-kg">0.00</span>
+                            <span class="carbon-kpi-label">kg CO₂e Tasarrufu</span>
+                        </div>
+                        <div class="carbon-kpi">
+                            <span class="carbon-kpi-val" id="carbon-returns-prevented">0</span>
+                            <span class="carbon-kpi-label">Önlenen İade</span>
+                        </div>
+                        <div class="carbon-kpi">
+                            <span class="carbon-kpi-val" id="carbon-waste-saved">0 g</span>
+                            <span class="carbon-kpi-label">Ambalaj Atığı</span>
+                        </div>
+                        <div class="carbon-kpi">
+                            <span class="carbon-kpi-val" id="carbon-tree-eq">0.00</span>
+                            <span class="carbon-kpi-label">Ağaç/Yıl Eşdeğeri</span>
+                        </div>
+                    </div>
+
+                    <p class="carbon-note">
+                        İnternet giyim alışverişlerinin yaklaşık <strong>%35'i</strong> yanlış beden nedeniyle iade edilmektedir. Kamera ölçümü, öz-eğitimli model ve beden filtreli alışveriş her doğru siparişte ~<strong>1.20 kg CO₂e</strong> kargo/ambalaj emisyonunu önler.
+                    </p>
+                </div>
+
+                <div class="card carbon-sim-card">
+                    <div class="result-header">
+                        <span class="badge">Yıllık Etki Simülatörü</span>
+                        <h4>Senaryo Hesaplayıcı</h4>
+                    </div>
+
+                    <div class="form-row-2">
+                        <div class="form-group">
+                            <label for="sim-orders">Yıllık Kıyafet Siparişi:</label>
+                            <input type="number" id="sim-orders" value="12" min="1" max="200">
+                        </div>
+                        <div class="form-group">
+                            <label for="sim-shipping">Kargo Türü:</label>
+                            <select id="sim-shipping">
+                                <option value="0.75">Şehir İçi Kurye (0.75 kg CO₂)</option>
+                                <option value="1.20" selected>Şehirler Arası Karayolu (1.20 kg CO₂)</option>
+                                <option value="2.80">Hızlı / Hava Kargo (2.80 kg CO₂)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <ul class="metrics-list">
+                        <li>
+                            <span class="label">FitGöz Olmadan Beklenen İade (%35):</span>
+                            <span class="val" id="sim-without-val">-- kg CO₂/yıl</span>
+                        </li>
+                        <li>
+                            <span class="label">Model Güveniyle Önlenen Salınım:</span>
+                            <span class="val highlight" id="sim-saved-val">-- kg CO₂/yıl</span>
+                        </li>
+                        <li>
+                            <span class="label">Karayolu Araç Mesafesi Eşdeğeri:</span>
+                            <span class="val" id="sim-km-val">-- km</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Sağ Sütun: Karbon Tasarruf Geçmişi -->
+            <div class="predict-col">
+                <div class="card train-history-card">
+                    <div class="result-header">
+                        <span class="badge posture-badge">📊 Yeşil Etki Günlüğü</span>
+                        <div class="header-row">
+                            <h4>Doğru Beden &amp; Eğitim Katkıları</h4>
+                            <span class="calib-pill good" id="carbon-model-bonus">İade Riski: --</span>
+                        </div>
+                    </div>
+
+                    <div class="train-stats-bar">
+                        <span>Ölçüm / Alışveriş Katkısı: <strong id="carbon-log-count">0 işlem</strong></span>
+                        <span>Ortalama Tasarruf: <strong id="carbon-avg-kg">0.00 kg CO₂</strong></span>
+                    </div>
+
+                    <ul class="train-list" id="carbon-log-list">
+                        <li class="train-empty">Kamera ölçümü, model eğitimi veya Google Alışveriş araması yaptığınızda önlenen karbon ayak izi burada birikir.</li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <!-- Bildirim Toast -->
+    <div class="toast hidden" id="toast"></div>
+
+    <!-- Uygulama Mantığı -->
+    <script src="app.js"></script>
+</body>
+</html>
